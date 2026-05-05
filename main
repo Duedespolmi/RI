@@ -1,1 +1,953 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D CAD Editor</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#1e1e1e;--panel:#252526;--panel-border:#3c3c3c;--accent:#0078d4;--accent-hover:#1a8ae8;--text:#cccccc;--text-bright:#ffffff;--hover:#2a2d2e;--selected:#094771;--input-bg:#3c3c3c;--toolbar-bg:#333333;--danger:#e74c3c;--success:#2ecc71}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);overflow:hidden;height:100vh;display:flex;flex-direction:column;font-size:13px;user-select:none}
+#top-bar{height:40px;background:#323233;display:flex;align-items:center;padding:0 8px;gap:4px;border-bottom:1px solid #1a1a1a;z-index:100}
+#top-bar .logo{font-weight:700;color:var(--accent);margin-right:16px;font-size:14px;letter-spacing:1px}
+.top-btn{background:none;border:none;color:var(--text);padding:4px 12px;border-radius:4px;cursor:pointer;font-size:12px;transition:all .15s}
+.top-btn:hover{background:var(--hover);color:var(--text-bright)}
+.top-sep{width:1px;height:24px;background:var(--panel-border);margin:0 8px}
+#main{flex:1;display:flex;overflow:hidden}
+#left-panel{width:240px;background:var(--panel);border-right:1px solid var(--panel-border);display:flex;flex-direction:column;overflow:hidden}
+.panel-header{padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#888;font-weight:600;border-bottom:1px solid var(--panel-border);background:#2d2d2d;display:flex;justify-content:space-between;align-items:center}
+#scene-tree{flex:1;overflow-y:auto;padding:4px}
+.tree-item{display:flex;align-items:center;padding:5px 8px;cursor:pointer;border-radius:4px;gap:8px;font-size:12px;transition:background .1s}
+.tree-item:hover{background:var(--hover)}
+.tree-item.selected{background:var(--selected);color:#fff}
+.tree-item .icon{width:18px;text-align:center;font-size:14px}
+.tree-item .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-item .badge{font-size:10px;background:#444;padding:1px 5px;border-radius:8px;color:#aaa}
+.group-item{padding-left:24px}
+#viewport{flex:1;position:relative;background:#1a1a1a}
+#viewport canvas{display:block}
+#right-panel{width:280px;background:var(--panel);border-left:1px solid var(--panel-border);display:flex;flex-direction:column;overflow-y:auto}
+.props-section{padding:10px 12px;border-bottom:1px solid var(--panel-border)}
+.props-section-title{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#888;margin-bottom:8px;font-weight:600}
+.prop-row{display:flex;align-items:center;margin-bottom:6px;gap:6px}
+.prop-label{width:28px;font-size:11px;color:#888;text-align:center;font-weight:600}
+.prop-label.x{color:#e74c3c}
+.prop-label.y{color:#2ecc71}
+.prop-label.z{color:#3498db}
+.prop-input{flex:1;background:var(--input-bg);border:1px solid #555;color:var(--text-bright);padding:4px 8px;border-radius:4px;font-size:12px;font-family:'Consolas','Courier New',monospace;outline:none;width:0}
+.prop-input:focus{border-color:var(--accent)}
+.prop-color{width:32px;height:26px;border:1px solid #555;border-radius:4px;cursor:pointer;padding:0;background:none}
+#bottom-bar{height:28px;background:#323233;display:flex;align-items:center;padding:0 12px;font-size:11px;color:#888;border-top:1px solid #1a1a1a;gap:16px}
+#toolbar{display:flex;gap:4px;padding:4px 8px;background:var(--panel);border-bottom:1px solid var(--panel-border);align-items:center;flex-wrap:wrap}
+.tool-btn{background:none;border:1px solid transparent;color:var(--text);padding:6px 10px;border-radius:4px;cursor:pointer;font-size:12px;display:flex;align-items:center;gap:5px;transition:all .15s;white-space:nowrap}
+.tool-btn:hover{background:var(--hover);border-color:var(--panel-border)}
+.tool-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tool-btn.danger:hover{background:rgba(231,76,60,.2);color:var(--danger)}
+.tool-sep{width:1px;height:20px;background:var(--panel-border);margin:0 4px}
+#context-menu{position:fixed;background:#2d2d2d;border:1px solid var(--panel-border);border-radius:6px;padding:4px;min-width:180px;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:1000;display:none}
+.ctx-item{padding:6px 12px;cursor:pointer;border-radius:4px;font-size:12px;display:flex;justify-content:space-between;gap:24px}
+.ctx-item:hover{background:var(--accent);color:#fff}
+.ctx-item .shortcut{color:#888;font-size:11px}
+.ctx-item:hover .shortcut{color:rgba(255,255,255,.7)}
+.ctx-sep{height:1px;background:var(--panel-border);margin:4px 0}
+.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%) translateY(-80px);background:rgba(0,0,0,.85);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;transition:transform .3s ease;z-index:9999;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.1)}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.success{border-left:3px solid var(--success)}
+.toast.error{border-left:3px solid var(--danger)}
+.modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:2000;display:none}
+.modal-overlay.show{display:flex}
+.modal{background:#2d2d2d;border:1px solid var(--panel-border);border-radius:12px;padding:24px;min-width:300px;box-shadow:0 16px 48px rgba(0,0,0,.5)}
+.modal h3{margin-bottom:16px;color:var(--text-bright)}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.modal-btn{padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500}
+.modal-btn.primary{background:var(--accent);color:#fff}
+.modal-btn.primary:hover{background:var(--accent-hover)}
+.modal-btn.secondary{background:#444;color:var(--text)}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#555;border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:#777}
+.tree-children{padding-left:16px}
+.tree-item .toggle{width:16px;font-size:10px;color:#888;transition:transform .15s}
+.tree-item .toggle.open{transform:rotate(90deg)}
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+    <span class="logo">◈ 3D EDITOR</span>
+    <div class="top-sep"></div>
+    <button class="top-btn" onclick="addPrimitive('cube')">＋ Куб</button>
+    <button class="top-btn" onclick="addPrimitive('sphere')">＋ Сфера</button>
+    <button class="top-btn" onclick="addPrimitive('cylinder')">＋ Цилиндр</button>
+    <button class="top-btn" onclick="addPrimitive('cone')">＋ Конус</button>
+    <button class="top-btn" onclick="addPrimitive('torus')">＋ Тор</button>
+    <button class="top-btn" onclick="addPrimitive('torusknot')">＋ Узел</button>
+    <div class="top-sep"></div>
+    <button class="top-btn" onclick="groupSelected()">⊞ Группа</button>
+    <button class="top-btn" onclick="ungroupSelected()">⊟ Разгрупп.</button>
+    <button class="top-btn" onclick="duplicateSelected()">⧉ Дублировать</button>
+    <div style="flex:1"></div>
+    <button class="top-btn" onclick="exportScene('stl')">⬇ STL</button>
+    <button class="top-btn" onclick="exportScene('obj')">⬇ OBJ</button>
+    <button class="top-btn" onclick="newScene()">🗈 Новая сцена</button>
+</div>
+
+<div id="main">
+    <div id="left-panel">
+        <div class="panel-header">Дерево сцены <span id="object-count" style="color:var(--accent)">0</span></div>
+        <div id="scene-tree"></div>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;overflow:hidden">
+        <div id="toolbar">
+            <button class="tool-btn active" data-mode="translate" onclick="setMode('translate')">✥ Перемещение <span style="color:#888;font-size:10px">T</span></button>
+            <button class="tool-btn" data-mode="rotate" onclick="setMode('rotate')">↻ Вращение <span style="color:#888;font-size:10px">R</span></button>
+            <button class="tool-btn" data-mode="scale" onclick="setMode('scale')">⤡ Масштаб <span style="color:#888;font-size:10px">S</span></button>
+            <div class="tool-sep"></div>
+            <button class="tool-btn danger" onclick="deleteSelected()">🗑 Удалить <span style="color:#888;font-size:10px">Del</span></button>
+            <button class="tool-btn" onclick="selectAll()">☐ Выбрать всё</button>
+            <button class="tool-btn" onclick="deselectAll()">○ Снять выделение</button>
+            <div style="flex:1"></div>
+            <button class="tool-btn" onclick="focusSelected()">⊕ Фокус</button>
+        </div>
+        <div id="viewport"></div>
+    </div>
+    <div id="right-panel">
+        <div class="panel-header">Свойства</div>
+        <div id="props-content">
+            <div class="props-section" style="text-align:center;color:#666;padding:40px 12px">
+                Выберите объект для отображения свойств
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="bottom-bar">
+    <span id="status-text">Готово</span>
+    <span id="mode-display">Режим: Перемещение</span>
+    <span id="sel-count">Выделено: 0</span>
+    <span style="flex:1"></span>
+    <span id="fps-display">FPS: 60</span>
+</div>
+
+<div id="context-menu">
+    <div class="ctx-item" onclick="deleteSelected()">Удалить <span class="shortcut">Del</span></div>
+    <div class="ctx-item" onclick="duplicateSelected()">Дублировать <span class="shortcut">Ctrl+D</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="groupSelected()">Сгруппировать <span class="shortcut">Ctrl+G</span></div>
+    <div class="ctx-item" onclick="ungroupSelected()">Разгруппировать <span class="shortcut">Ctrl+Shift+G</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="focusSelected()">Фокус на объект <span class="shortcut">F</span></div>
+    <div class="ctx-item" onclick="selectAll()">Выбрать всё <span class="shortcut">Ctrl+A</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="exportSelectedSTL()">Экспорт STL</div>
+    <div class="ctx-item" onclick="exportSelectedOBJ()">Экспорт OBJ</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal-overlay" id="modal-overlay">
+    <div class="modal">
+        <h3 id="modal-title">Подтверждение</h3>
+        <p id="modal-message" style="color:#aaa;font-size:13px"></p>
+        <div class="modal-actions">
+            <button class="modal-btn secondary" onclick="closeModal()">Отмена</button>
+            <button class="modal-btn primary" id="modal-confirm" onclick="confirmModal()">ОК</button>
+        </div>
+    </div>
+</div>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+// ===== State =====
+const objects = [];
+const selectedObjects = [];
+let groups = [];
+let groupCounter = 0;
+let objectCounter = 0;
+let currentMode = 'translate';
+let modalCallback = null;
+
+// ===== Scene =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a2e);
+scene.fog = new THREE.Fog(0x1a1a2e, 30, 80);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
+camera.position.set(6, 4, 6);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.getElementById('viewport').appendChild(renderer.domElement);
+
+// ===== Lighting =====
+const ambientLight = new THREE.AmbientLight(0x404060, 0.8);
+scene.add(ambientLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+dirLight.position.set(8, 12, 8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.camera.left = -15; dirLight.shadow.camera.right = 15;
+dirLight.shadow.camera.top = 15; dirLight.shadow.camera.bottom = -15;
+dirLight.shadow.bias = -0.001;
+scene.add(dirLight);
+
+const hemiLight = new THREE.HemisphereLight(0x8888ff, 0x443322, 0.4);
+scene.add(hemiLight);
+
+const fillLight = new THREE.DirectionalLight(0x8888ff, 0.3);
+fillLight.position.set(-5, 3, -5);
+scene.add(fillLight);
+
+// ===== Grid & Ground =====
+const grid = new THREE.GridHelper(20, 20, 0x444466, 0x222244);
+scene.add(grid);
+
+const groundGeo = new THREE.PlaneGeometry(40, 40);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x222233, roughness: 0.95 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.005;
+ground.receiveShadow = true;
+ground.userData.isGround = true;
+scene.add(ground);
+
+// ===== Controls =====
+const orbitControls = new OrbitControls(camera, renderer.domElement);
+orbitControls.enableDamping = true;
+orbitControls.dampingFactor = 0.08;
+orbitControls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+orbitControls.minDistance = 1;
+orbitControls.maxDistance = 100;
+
+const transformControl = new TransformControls(camera, renderer.domElement);
+transformControl.setSize(0.8);
+scene.add(transformControl);
+
+transformControl.addEventListener('dragging-changed', e => { orbitControls.enabled = !e.value; });
+transformControl.addEventListener('change', () => { updatePropsPanel(); updateBottomBar(); });
+
+// ===== Raycaster =====
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+const viewportEl = document.getElementById('viewport');
+
+// ===== Materials =====
+const matPalette = [
+    0xe74c3c, 0x3498db, 0x2ecc71, 0xf39c12, 0x9b59b6, 0x1abc9c,
+    0xe67e22, 0x2980b9, 0x27ae60, 0xc0392b, 0x8e44ad, 0xd35400
+];
+
+function getMaterial(color) {
+    return new THREE.MeshStandardMaterial({
+        color: color || matPalette[Math.floor(Math.random() * matPalette.length)],
+        roughness: 0.35,
+        metalness: 0.15
+    });
+}
+
+// ===== Primitives =====
+const primitives = {
+    cube: { name: 'Куб', icon: '🟥', create: () => new THREE.BoxGeometry(1, 1, 1) },
+    sphere: { name: 'Сфера', icon: '🔵', create: () => new THREE.SphereGeometry(0.6, 32, 32) },
+    cylinder: { name: 'Цилиндр', icon: '🟡', create: () => new THREE.CylinderGeometry(0.5, 0.5, 1.2, 32) },
+    cone: { name: 'Конус', icon: '🔺', create: () => new THREE.ConeGeometry(0.5, 1.2, 32) },
+    torus: { name: 'Тор', icon: '🍩', create: () => new THREE.TorusGeometry(0.5, 0.2, 24, 48) },
+    torusknot: { name: 'Узел', icon: '🪢', create: () => new THREE.TorusKnotGeometry(0.4, 0.15, 128, 32) }
+};
+
+function createMesh(type) {
+    const p = primitives[type];
+    const geo = p.create();
+    const mat = getMaterial();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.id = ++objectCounter;
+    mesh.userData.type = type;
+    mesh.userData.name = p.name + ' ' + mesh.userData.id;
+    mesh.userData.isEditable = true;
+    return mesh;
+}
+
+function addObject(mesh) {
+    scene.add(mesh);
+    objects.push(mesh);
+    return mesh;
+}
+
+window.addPrimitive = function(type) {
+    const mesh = createMesh(type);
+    addObject(mesh);
+    deselectAll();
+    selectObject(mesh);
+    updateSceneTree();
+    updateBottomBar();
+    showToast('Добавлен: ' + mesh.userData.name, 'success');
+};
+
+// ===== Selection =====
+function selectObject(mesh, additive = false) {
+    if (!additive) {
+        deselectAll();
+    }
+    if (!selectedObjects.includes(mesh)) {
+        selectedObjects.push(mesh);
+        mesh.material.emissive = new THREE.Color(0x333322);
+    }
+    if (selectedObjects.length === 1) {
+        transformControl.attach(selectedObjects[0]);
+    } else if (selectedObjects.length > 1) {
+        transformControl.detach();
+    }
+    updateSceneTree();
+    updatePropsPanel();
+    updateBottomBar();
+}
+
+window.deselectAll = function() {
+    selectedObjects.forEach(o => { o.material.emissive = new THREE.Color(0x000000); });
+    selectedObjects.length = 0;
+    transformControl.detach();
+    updateSceneTree();
+    updatePropsPanel();
+    updateBottomBar();
+};
+
+window.selectAll = function() {
+    deselectAll();
+    objects.forEach(o => selectObject(o, true));
+};
+
+function getClickableObjects() {
+    const list = [];
+    objects.forEach(o => {
+        if (!o.parent || o.parent === scene) list.push(o);
+        else if (o.parent.isGroup) {
+            o.traverse(child => { if (child.isMesh) list.push(child); });
+        }
+    });
+    return list;
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (transformControl.dragging) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(mouse, camera);
+    const targets = getClickableObjects();
+    const hits = raycaster.intersectObjects(targets, false);
+
+    if (hits.length > 0) {
+        let target = hits[0].object;
+        if (e.shiftKey || e.ctrlKey) {
+            if (selectedObjects.includes(target)) {
+                const idx = selectedObjects.indexOf(target);
+                selectedObjects.splice(idx, 1);
+                target.material.emissive = new THREE.Color(0x000000);
+                if (selectedObjects.length === 1) {
+                    transformControl.attach(selectedObjects[0]);
+                } else if (selectedObjects.length === 0) {
+                    transformControl.detach();
+                }
+            } else {
+                selectObject(target, true);
+            }
+        } else {
+            selectObject(target);
+        }
+    } else {
+        if (!e.shiftKey && !e.ctrlKey) {
+            deselectAll();
+        }
+    }
+});
+
+// ===== Transform Mode =====
+window.setMode = function(mode) {
+    currentMode = mode;
+    transformControl.setMode(mode);
+    document.querySelectorAll('#toolbar .tool-btn[data-mode]').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+    });
+    const names = { translate: 'Перемещение', rotate: 'Вращение', scale: 'Масштаб' };
+    document.getElementById('mode-display').textContent = 'Режим: ' + names[mode];
+};
+
+// ===== Delete =====
+window.deleteSelected = function() {
+    if (selectedObjects.length === 0) { showToast('Ничего не выделено', 'error'); return; }
+    const toDelete = [...selectedObjects];
+    toDelete.forEach(obj => {
+        transformControl.detach();
+        scene.remove(obj);
+        const idx = objects.indexOf(obj);
+        if (idx !== -1) objects.splice(idx, 1);
+        // Remove from groups
+        groups.forEach(g => {
+            const gi = g.children.indexOf(obj);
+            if (gi !== -1) g.children.splice(gi, 1);
+        });
+        obj.geometry.dispose();
+        obj.material.dispose();
+    });
+    selectedObjects.length = 0;
+    updateSceneTree();
+    updatePropsPanel();
+    updateBottomBar();
+    showToast('Удалено объектов: ' + toDelete.length);
+};
+
+// ===== Duplicate =====
+window.duplicateSelected = function() {
+    if (selectedObjects.length === 0) { showToast('Ничего не выделено', 'error'); return; }
+    const newObjs = [];
+    selectedObjects.forEach(obj => {
+        const clone = obj.clone();
+        clone.material = obj.material.clone();
+        clone.userData.id = ++objectCounter;
+        clone.userData.name = obj.userData.name + ' (копия)';
+        clone.position.x += 1;
+        clone.position.z += 1;
+        addObject(clone);
+        newObjs.push(clone);
+    });
+    deselectAll();
+    newObjs.forEach(o => selectObject(o, true));
+    updateSceneTree();
+    showToast('Дублировано: ' + newObjs.length, 'success');
+};
+
+// ===== Grouping =====
+window.groupSelected = function() {
+    if (selectedObjects.length < 2) { showToast('Выберите 2+ объекта для группировки', 'error'); return; }
+    const group = new THREE.Group();
+    group.userData.id = ++groupCounter;
+    group.userData.name = 'Группа ' + groupCounter;
+    group.userData.isGroup = true;
+    group.userData.isEditable = true;
+    scene.add(group);
+    groups.push(group);
+
+    selectedObjects.forEach(obj => {
+        scene.remove(obj);
+        group.add(obj);
+    });
+    selectedObjects.length = 0;
+    selectObject(group);
+    updateSceneTree();
+    showToast('Создана: ' + group.userData.name, 'success');
+};
+
+window.ungroupSelected = function() {
+    const obj = selectedObjects.length === 1 ? selectedObjects[0] : null;
+    if (!obj || !obj.isGroup) { showToast('Выберите группу для разгруппировки', 'error'); return; }
+    const children = [...obj.children];
+    children.forEach(child => {
+        obj.remove(child);
+        scene.add(child);
+        objects.push(child);
+    });
+    const gi = groups.indexOf(obj);
+    if (gi !== -1) groups.splice(gi, 1);
+    scene.remove(obj);
+    deselectAll();
+    selectObject(children[0] || null);
+    updateSceneTree();
+    showToast('Группа разгруппирована', 'success');
+};
+
+// ===== Focus =====
+window.focusSelected = function() {
+    if (selectedObjects.length === 0) return;
+    const bbox = new THREE.Box3();
+    selectedObjects.forEach(o => bbox.expandByObject(o));
+    const center = bbox.getCenter(new THREE.Vector3());
+    const size = bbox.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const dist = maxDim * 3;
+    orbitControls.target.copy(center);
+    camera.position.set(center.x + dist, center.y + dist * 0.7, center.z + dist);
+    orbitControls.update();
+};
+
+// ===== New Scene =====
+window.newScene = function() {
+    if (objects.length > 0) {
+        showModal('Новая сцена', 'Все объекты будут удалены. Продолжить?', () => {
+            clearAll();
+            showToast('Сцена очищена', 'success');
+        });
+    }
+};
+
+function clearAll() {
+    deselectAll();
+    groups.forEach(g => { scene.remove(g); g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); }}); });
+    objects.forEach(o => { scene.remove(o); o.geometry.dispose(); o.material.dispose(); });
+    objects.length = 0;
+    groups.length = 0;
+    groupCounter = 0;
+    objectCounter = 0;
+    updateSceneTree();
+    updatePropsPanel();
+    updateBottomBar();
+}
+
+// ===== Scene Tree =====
+function updateSceneTree() {
+    const tree = document.getElementById('scene-tree');
+    tree.innerHTML = '';
+    document.getElementById('object-count').textContent = objects.length;
+
+    // Render groups first
+    groups.forEach(g => {
+        const el = createTreeItem(g, true);
+        tree.appendChild(el);
+    });
+
+    // Render loose objects
+    objects.forEach(o => {
+        if (!o.parent || o.parent === scene) {
+            const el = createTreeItem(o, false);
+            tree.appendChild(el);
+        }
+    });
+}
+
+function createTreeItem(obj, isGroup) {
+    const el = document.createElement('div');
+    el.className = 'tree-item' + (selectedObjects.includes(obj) ? ' selected' : '');
+
+    const isSelected = selectedObjects.includes(obj);
+
+    let icon = '📦';
+    if (obj.isGroup) icon = '📁';
+    else if (primitives[obj.userData.type]) icon = primitives[obj.userData.type].icon;
+
+    el.innerHTML = `
+        <span class="icon">${icon}</span>
+        <span class="name">${obj.userData.name || 'Объект'}</span>
+        ${isGroup ? `<span class="badge">${obj.children.length}</span>` : ''}
+    `;
+
+    el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.shiftKey || e.ctrlKey) {
+            if (isSelected) {
+                const idx = selectedObjects.indexOf(obj);
+                selectedObjects.splice(idx, 1);
+                obj.material.emissive = new THREE.Color(0x000000);
+            } else {
+                selectObject(obj, true);
+            }
+        } else {
+            selectObject(obj);
+        }
+    });
+
+    el.addEventListener('dblclick', () => {
+        focusSelected();
+    });
+
+    if (isGroup) {
+        const childContainer = document.createElement('div');
+        childContainer.className = 'tree-children';
+        obj.children.forEach(child => {
+            if (child.isMesh) {
+                childContainer.appendChild(createTreeItem(child, false));
+            }
+        });
+        el.appendChild(childContainer);
+    }
+
+    return el;
+}
+
+// ===== Properties Panel =====
+function updatePropsPanel() {
+    const panel = document.getElementById('props-content');
+    if (selectedObjects.length === 0) {
+        panel.innerHTML = '<div class="props-section" style="text-align:center;color:#666;padding:40px 12px">Выберите объект для отображения свойств</div>';
+        return;
+    }
+    if (selectedObjects.length > 1) {
+        panel.innerHTML = `<div class="props-section"><div class="props-section-title">Выделено объектов</div><div style="color:var(--text-bright);font-size:18px;text-align:center;padding:12px">${selectedObjects.length}</div></div>`;
+        return;
+    }
+
+    const obj = selectedObjects[0];
+    const pos = obj.position;
+    const rot = obj.rotation;
+    const scl = obj.scale;
+    const hexColor = '#' + obj.material.color.getHexString();
+    const typeInfo = primitives[obj.userData.type];
+    const typeName = typeInfo ? typeInfo.name : (obj.isGroup ? 'Группа' : 'Объект');
+
+    panel.innerHTML = `
+        <div class="props-section">
+            <div class="props-section-title">Информация</div>
+            <div class="prop-row"><span style="flex:1;color:#888;font-size:11px">Имя</span><input class="prop-input" style="flex:2" id="prop-name" value="${obj.userData.name}" onchange="renameObject(this.value)"></div>
+            <div class="prop-row"><span style="flex:1;color:#888;font-size:11px">Тип</span><span style="color:var(--text-bright);font-size:12px">${typeName}</span></div>
+            <div class="prop-row"><span style="flex:1;color:#888;font-size:11px">ID</span><span style="color:var(--text-bright);font-size:12px">#${obj.userData.id}</span></div>
+        </div>
+        <div class="props-section">
+            <div class="props-section-title">Позиция</div>
+            <div class="prop-row"><span class="prop-label x">X</span><input class="prop-input" type="number" step="0.1" id="prop-px" value="${pos.x.toFixed(3)}" onchange="setProp('position','x',this.value)"></div>
+            <div class="prop-row"><span class="prop-label y">Y</span><input class="prop-input" type="number" step="0.1" id="prop-py" value="${pos.y.toFixed(3)}" onchange="setProp('position','y',this.value)"></div>
+            <div class="prop-row"><span class="prop-label z">Z</span><input class="prop-input" type="number" step="0.1" id="prop-pz" value="${pos.z.toFixed(3)}" onchange="setProp('position','z',this.value)"></div>
+        </div>
+        <div class="props-section">
+            <div class="props-section-title">Вращение (°)</div>
+            <div class="prop-row"><span class="prop-label x">X</span><input class="prop-input" type="number" step="1" id="prop-rx" value="${THREE.MathUtils.radToDeg(rot.x).toFixed(1)}" onchange="setPropDeg('rotation','x',this.value)"></div>
+            <div class="prop-row"><span class="prop-label y">Y</span><input class="prop-input" type="number" step="1" id="prop-ry" value="${THREE.MathUtils.radToDeg(rot.y).toFixed(1)}" onchange="setPropDeg('rotation','y',this.value)"></div>
+            <div class="prop-row"><span class="prop-label z">Z</span><input class="prop-input" type="number" step="1" id="prop-rz" value="${THREE.MathUtils.radToDeg(rot.z).toFixed(1)}" onchange="setPropDeg('rotation','z',this.value)"></div>
+        </div>
+        <div class="props-section">
+            <div class="props-section-title">Масштаб</div>
+            <div class="prop-row"><span class="prop-label x">X</span><input class="prop-input" type="number" step="0.1" id="prop-sx" value="${scl.x.toFixed(3)}" onchange="setProp('scale','x',this.value)"></div>
+            <div class="prop-row"><span class="prop-label y">Y</span><input class="prop-input" type="number" step="0.1" id="prop-sy" value="${scl.y.toFixed(3)}" onchange="setProp('scale','y',this.value)"></div>
+            <div class="prop-row"><span class="prop-label z">Z</span><input class="prop-input" type="number" step="0.1" id="prop-sz" value="${scl.z.toFixed(3)}" onchange="setProp('scale','z',this.value)"></div>
+        </div>
+        <div class="props-section">
+            <div class="props-section-title">Материал</div>
+            <div class="prop-row"><span style="flex:1;color:#888;font-size:11px">Цвет</span><input type="color" class="prop-color" id="prop-color" value="${hexColor}" oninput="setColor(this.value)"></div>
+            <div class="prop-row"><span style="flex:1;color:#888;font-size:11px">Шерох.</span><input class="prop-input" type="number" step="0.05" min="0" max="1" value="${obj.material.roughness.toFixed(2)}" onchange="setMatProp('roughness',this.value)"></div>
+            <div class="prop-row"><span style="flex:1;color:#888;font-size:11px">Металл</span><input class="prop-input" type="number" step="0.05" min="0" max="1" value="${obj.material.metalness.toFixed(2)}" onchange="setMatProp('metalness',this.value)"></div>
+        </div>
+    `;
+}
+
+window.renameObject = function(name) {
+    if (selectedObjects.length === 1) {
+        selectedObjects[0].userData.name = name;
+        updateSceneTree();
+    }
+};
+
+window.setProp = function(prop, axis, val) {
+    if (selectedObjects.length === 1) {
+        selectedObjects[0][prop][axis] = parseFloat(val);
+    }
+};
+
+window.setPropDeg = function(prop, axis, val) {
+    if (selectedObjects.length === 1) {
+        selectedObjects[0][prop][axis] = THREE.MathUtils.degToRad(parseFloat(val));
+    }
+};
+
+window.setColor = function(val) {
+    if (selectedObjects.length === 1) {
+        selectedObjects[0].material.color.set(val);
+    }
+};
+
+window.setMatProp = function(prop, val) {
+    if (selectedObjects.length === 1) {
+        selectedObjects[0].material[prop] = parseFloat(val);
+    }
+};
+
+// ===== Bottom Bar =====
+function updateBottomBar() {
+    document.getElementById('sel-count').textContent = 'Выделено: ' + selectedObjects.length;
+}
+
+// ===== Toast =====
+function showToast(msg, type = '') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show ' + type;
+    clearTimeout(t._t);
+    t._t = setTimeout(() => { t.className = 'toast'; }, 2500);
+}
+
+// ===== Modal =====
+window.showModal = function(title, msg, callback) {
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-message').textContent = msg;
+    document.getElementById('modal-overlay').classList.add('show');
+    modalCallback = callback;
+};
+
+window.closeModal = function() {
+    document.getElementById('modal-overlay').classList.remove('show');
+    modalCallback = null;
+};
+
+window.confirmModal = function() {
+    if (modalCallback) modalCallback();
+    closeModal();
+};
+
+// ===== Context Menu =====
+const ctxMenu = document.getElementById('context-menu');
+renderer.domElement.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    ctxMenu.style.display = 'block';
+    ctxMenu.style.left = e.clientX + 'px';
+    ctxMenu.style.top = e.clientY + 'px';
+});
+
+document.addEventListener('click', () => { ctxMenu.style.display = 'none'; });
+
+// ===== Export STL =====
+window.exportSelectedSTL = function() {
+    if (selectedObjects.length === 0) { showToast('Выделите объект для экспорта STL', 'error'); return; }
+    exportSTL(selectedObjects);
+};
+
+function exportSTL(objList) {
+    let totalTriangles = 0;
+    const geometries = [];
+
+    objList.forEach(obj => {
+        obj.traverse(child => {
+            if (child.isMesh) {
+                const geo = child.geometry.clone();
+                geo.applyMatrix4(child.matrixWorld);
+                const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+                geometries.push(nonIndexed);
+                totalTriangles += nonIndexed.attributes.position.count / 3;
+            }
+        });
+    });
+
+    const bufferSize = 80 + 4 + (totalTriangles * 50);
+    const buffer = new ArrayBuffer(bufferSize);
+    const view = new DataView(buffer);
+    view.setUint32(80, totalTriangles, true);
+
+    let offset = 84;
+    geometries.forEach(geo => {
+        const pos = geo.attributes.position.array;
+        const norm = geo.attributes.normal;
+        for (let i = 0; i < pos.length; i += 9) {
+            let nx, ny, nz;
+            if (norm) {
+                nx = norm.array[i/3*3]; ny = norm.array[i/3*3+1]; nz = norm.array[i/3*3+2];
+            } else {
+                const ax=pos[i+3]-pos[i], ay=pos[i+4]-pos[i+1], az=pos[i+5]-pos[i+2];
+                const bx=pos[i+6]-pos[i], by=pos[i+7]-pos[i+1], bz=pos[i+8]-pos[i+2];
+                nx=ay*bz-az*by; ny=az*bx-ax*bz; nz=ax*by-ay*bx;
+                const l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1; nx/=l;ny/=l;nz/=l;
+            }
+            view.setFloat32(offset, nx, true); offset += 4;
+            view.setFloat32(offset, ny, true); offset += 4;
+            view.setFloat32(offset, nz, true); offset += 4;
+            for (let j = 0; j < 9; j++) { view.setFloat32(offset, pos[i + j], true); offset += 4; }
+            view.setUint16(offset, 0, true); offset += 2;
+        }
+    });
+
+    const fileName = (selectedObjects.length === 1 ? selectedObjects[0].userData.name : 'scene') + '.stl';
+    saveFile(buffer, fileName, 'application/octet-stream');
+    geometries.forEach(g => g.dispose());
+}
+
+window.exportScene = function(format) {
+    if (objects.length === 0) { showToast('Сцена пуста', 'error'); return; }
+    if (format === 'stl') exportSTL(objects);
+    else if (format === 'obj') exportOBJ(objects);
+};
+
+window.exportSelectedOBJ = function() {
+    if (selectedObjects.length === 0) { showToast('Выделите объект для экспорта OBJ', 'error'); return; }
+    exportOBJ(selectedObjects);
+};
+
+// ===== Export OBJ =====
+function exportOBJ(objList) {
+    let objData = '# Exported from 3D Editor\n';
+    let vertexOffset = 0;
+    let meshIndex = 0;
+
+    objList.forEach(obj => {
+        obj.traverse(child => {
+            if (child.isMesh) {
+                const geo = child.geometry.clone();
+                geo.applyMatrix4(child.matrixWorld);
+                const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+                const pos = nonIndexed.attributes.position.array;
+                const norm = nonIndexed.attributes.normal;
+
+                objData += `o ${obj.userData.name || 'mesh_' + meshIndex}\n`;
+
+                for (let i = 0; i < pos.length; i += 3) {
+                    objData += `v ${pos[i].toFixed(6)} ${pos[i+1].toFixed(6)} ${pos[i+2].toFixed(6)}\n`;
+                }
+
+                if (norm) {
+                    for (let i = 0; i < norm.array.length; i += 3) {
+                        objData += `vn ${norm.array[i].toFixed(6)} ${norm.array[i+1].toFixed(6)} ${norm.array[i+2].toFixed(6)}\n`;
+                    }
+                }
+
+                const triCount = pos.length / 9;
+                for (let i = 0; i < triCount; i++) {
+                    const a = vertexOffset + i * 3 + 1;
+                    const b = vertexOffset + i * 3 + 2;
+                    const c = vertexOffset + i * 3 + 3;
+                    if (norm) {
+                        objData += `f ${a}//${a} ${b}//${b} ${c}//${c}\n`;
+                    } else {
+                        objData += `f ${a} ${b} ${c}\n`;
+                    }
+                }
+
+                vertexOffset += pos.length / 3;
+                meshIndex++;
+                geo.dispose();
+            }
+        });
+    });
+
+    const fileName = (selectedObjects.length === 1 ? selectedObjects[0].userData.name : 'scene') + '.obj';
+    const blob = new Blob([objData], { type: 'text/plain' });
+    saveBlob(blob, fileName, 'text/plain');
+}
+
+// ===== File Saving =====
+async function saveFile(buffer, fileName, mimeType) {
+    if (window.showSaveFilePicker) {
+        try {
+            const handle = await window.showSaveFilePicker({
+                suggestedName: fileName,
+                types: [{
+                    description: mimeType.includes('octet') ? 'STL 3D Model' : 'OBJ 3D Model',
+                    accept: { [mimeType]: mimeType.includes('octet') ? ['.stl'] : ['.obj'] }
+                }]
+            });
+            const writable = await handle.createWritable();
+            await writable.write(buffer);
+            await writable.close();
+            showToast('Файл сохранён: ' + fileName, 'success');
+            return;
+        } catch (e) {
+            if (e.name === 'AbortError') return;
+        }
+    }
+    // Fallback
+    const blob = new Blob([buffer], { type: mimeType });
+    saveBlob(blob, fileName, mimeType);
+}
+
+async function saveBlob(blob, fileName, mimeType) {
+    if (window.showSaveFilePicker) {
+        try {
+            const handle = await window.showSaveFilePicker({
+                suggestedName: fileName,
+                types: [{
+                    description: mimeType.includes('text') ? 'OBJ 3D Model' : '3D Model',
+                    accept: { [mimeType]: mimeType.includes('text') ? ['.obj'] : ['.stl'] }
+                }]
+            });
+            const writable = await handle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+            showToast('Файл сохранён: ' + fileName, 'success');
+            return;
+        } catch (e) {
+            if (e.name === 'AbortError') return;
+        }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+    showToast('Файл скачан: ' + fileName, 'success');
+}
+
+// ===== Keyboard Shortcuts =====
+window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    switch (e.key.toLowerCase()) {
+        case 't': setMode('translate'); break;
+        case 'r': setMode('rotate'); break;
+        case 's': setMode('scale'); break;
+        case 'delete': case 'backspace': e.preventDefault(); deleteSelected(); break;
+        case 'f': focusSelected(); break;
+        case 'a': if (e.ctrlKey || e.metaKey) { e.preventDefault(); selectAll(); } break;
+        case 'd': if (e.ctrlKey || e.metaKey) { e.preventDefault(); duplicateSelected(); } break;
+        case 'g':
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                if (e.shiftKey) ungroupSelected();
+                else groupSelected();
+            }
+            break;
+        case 'escape': deselectAll(); break;
+    }
+});
+
+// ===== Resize =====
+function onResize() {
+    const vp = document.getElementById('viewport');
+    const w = vp.clientWidth;
+    const h = vp.clientHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+}
+
+window.addEventListener('resize', onResize);
+
+// ===== FPS Counter =====
+let frameCount = 0;
+let lastFpsTime = performance.now();
+
+// ===== Animation Loop =====
+function animate() {
+    requestAnimationFrame(animate);
+    orbitControls.update();
+    renderer.render(scene, camera);
+
+    frameCount++;
+    const now = performance.now();
+    if (now - lastFpsTime >= 1000) {
+        document.getElementById('fps-display').textContent = 'FPS: ' + frameCount;
+        frameCount = 0;
+        lastFpsTime = now;
+    }
+}
+
+// ===== Init =====
+onResize();
+addPrimitive('cube');
+animate();
+
+// Expose to window for inline handlers
+window.exportSTL = exportSTL;
+window.exportOBJ = exportOBJ;
+
+</script>
+</body>
+</html>
+
 
